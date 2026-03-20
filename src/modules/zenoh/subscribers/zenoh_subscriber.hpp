@@ -62,7 +62,7 @@ public:
 
 	virtual int undeclare_subscriber();
 
-	virtual void data_handler(const z_loaned_sample_t *sample);
+	virtual void data_handler(z_loaned_sample_t *sample);
 
 	virtual void print();
 
@@ -70,5 +70,5 @@ protected:
 	virtual void  print(const char *type_string, const char *topic_string);
 
 	z_owned_subscriber_t _sub;
-	char _topic[60]; // The Topic name is somewhere is the Zenoh stack as well but no good api to fetch it.
+	char _topic[512]; // The Topic name is somewhere is the Zenoh stack as well but no good api to fetch it.
 };

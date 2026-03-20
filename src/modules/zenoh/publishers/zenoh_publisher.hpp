@@ -66,5 +66,7 @@ protected:
 	int8_t publish(const uint8_t *, int size);
 
 	z_owned_publisher_t _pub;
-	char _topic[60]; // The Topic name is somewhere is the Zenoh stack as well but no good api to fetch it.
+	int64_t _seq_num{0};
+	uint8_t _gid[16]{};
+	char _topic[512]; // The Topic name is somewhere is the Zenoh stack as well but no good api to fetch it.
 };

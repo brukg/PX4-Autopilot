@@ -93,7 +93,7 @@ void ZENOH::run()
 
 	PX4_INFO("Opening session...");
 	z_owned_session_t s;
-	ret = z_open(&s, z_move(config));
+	ret = z_open(&s, z_move(config), NULL);
 
 	if (ret  < 0) {
 		PX4_ERR("Unable to open session, ret: %d", ret);
@@ -102,7 +102,7 @@ void ZENOH::run()
 
 	PX4_INFO("Checking session...");
 
-	if (!z_session_check(&s)) {
+	if (!z_internal_session_check(&s)) {
 		PX4_ERR("Unable to check session!");
 		return;
 	}
@@ -112,7 +112,7 @@ void ZENOH::run()
 	// Start read and lease tasks for zenoh-pico
 	if (zp_start_read_task(z_loan_mut(s), NULL) < 0 || zp_start_lease_task(z_loan_mut(s), NULL) < 0) {
 		PX4_ERR("Unable to start read and lease tasks");
-		z_close(z_move(s));
+		z_drop(z_move(s));
 		return;
 	}
 
@@ -211,7 +211,7 @@ void ZENOH::run()
 	zp_stop_read_task(z_session_loan_mut(&s));
 	zp_stop_lease_task(z_session_loan_mut(&s));
 
-	z_close(z_session_move(&s));
+	z_drop(z_move(s));
 	exit_and_cleanup();
 }
 

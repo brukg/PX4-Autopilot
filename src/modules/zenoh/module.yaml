@@ -12,3 +12,12 @@ parameters:
             type: int32
             reboot_required: true
             default: 0
+
+        ZENOH_DOMAIN_ID:
+            description:
+                short: Zenoh Domain ID
+                long: Zenoh Domain ID for rmw_zenoh_cpp compatibility
+            category: System
+            type: int32
+            reboot_required: true
+            default: 0

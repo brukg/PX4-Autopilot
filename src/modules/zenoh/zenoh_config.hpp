@@ -57,7 +57,7 @@
 #define NET_MODE_SIZE sizeof("client")
 #define NET_LOCATOR_SIZE 64
 #define NET_CONFIG_LINE_SIZE NET_MODE_SIZE + NET_LOCATOR_SIZE
-#define TOPIC_INFO_SIZE 64
+#define TOPIC_INFO_SIZE 256
 #define MAX_LINE_SIZE 2*TOPIC_INFO_SIZE
 
 class Zenoh_Config

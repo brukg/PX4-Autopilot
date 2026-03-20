@@ -45,25 +45,26 @@ set(MESSAGE_QUIET ON)
 set(ZENOH_DEBUG ${CONFIG_ZENOH_DEBUG})
 
 px4_add_git_submodule(TARGET git_zenoh-pico PATH "zenoh-pico")
+set(Z_FEATURE_UNSTABLE_API 1 CACHE STRING "" FORCE)
+set(Z_TRANSPORT_LEASE 60000 CACHE STRING "" FORCE)
+set(Z_TRANSPORT_LEASE_EXPIRE_FACTOR 3 CACHE STRING "" FORCE)
 add_subdirectory(zenoh-pico)
 unset(MESSAGE_QUIET)
-add_dependencies(zenohpico git_zenoh-pico px4_platform)
-target_compile_options(zenohpico PUBLIC -Wno-cast-align
+add_dependencies(zenohpico_static git_zenoh-pico px4_platform)
+target_compile_options(zenohpico_static PUBLIC -Wno-cast-align
 			-Wno-narrowing
 			-Wno-stringop-overflow
 			-Wno-stringop-truncation
 			-Wno-unused-result
-			-DZ_BATCH_SIZE_RX=512
-			-DZ_BATCH_SIZE_TX=512
-			-DZ_FRAG_MAX_SIZE=1024)
+			-Wno-float-equal -Wno-conversion -Wno-sign-conversion -Wno-pedantic -Wno-error)
 
-target_compile_options(zenohpico PRIVATE -Wno-missing-prototypes)
+target_compile_options(zenohpico_static PRIVATE -Wno-missing-prototypes)
 if(CONFIG_PLATFORM_NUTTX)
-    target_compile_options(zenohpico PRIVATE -DUNIX_NO_MULTICAST_IF)
+    target_compile_options(zenohpico_static PRIVATE -DUNIX_NO_MULTICAST_IF)
 endif()
 
 if(CONFIG_ZENOH_SERIAL)
-    target_compile_options(zenohpico PRIVATE -DZ_LINK_SERIAL)
+    target_compile_options(zenohpico_static PRIVATE -DZ_LINK_SERIAL)
 endif()
 
 
@@ -81,7 +82,7 @@ px4_add_module(
 			cdr
 			uorb_msgs
 			px4_work_queue
-			zenohpico
+			zenohpico_static
 			zenoh_topics
 			git_zenoh-pico
 		INCLUDES

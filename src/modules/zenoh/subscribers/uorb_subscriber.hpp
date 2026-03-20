@@ -43,6 +43,7 @@
 
 #include "zenoh_subscriber.hpp"
 #include <uORB/topics/input_rc.h>
+#include <uORB/topics/vehicle_command.h>
 #include <uORB/PublicationMulti.hpp>
 #include <uORB/topics/actuator_outputs.h>
 
@@ -54,32 +55,51 @@ public:
 		_uorb_meta{meta},
 		_cdr_ops(ops)
 	{
-		int instance = 0;
-		_uorb_pub_handle = orb_advertise_multi(_uorb_meta, nullptr, &instance);
+		_uorb_pub_handle = orb_advertise(_uorb_meta, nullptr);
 	};
 
 	~uORB_Zenoh_Subscriber() override = default;
 
 	// Update the uORB Subscription and broadcast a Zenoh ROS2 message
-	void data_handler(const z_loaned_sample_t *sample)
+	void data_handler(z_loaned_sample_t *sample)
 	{
 		char data[_uorb_meta->o_size];
 
 		const z_loaned_bytes_t *payload = z_sample_payload(sample);
 		size_t len = z_bytes_len(payload);
+		uint8_t payload_buf[len];
+		z_bytes_reader_t reader = z_bytes_get_reader(payload);
+		z_bytes_reader_read(&reader, payload_buf, len);
 
-		dds_istream_t is = {.m_buffer = (unsigned char *)(payload), .m_size = static_cast<int>(len),
-				    .m_index = 4, .m_xcdr_version = DDSI_RTPS_CDR_ENC_VERSION_2
-				   };
-		dds_stream_read(&is, data, &dds_allocator, _cdr_ops);
-
-		// As long as we don't have timesynchronization between Zenoh nodes
-		// we've to manually set the timestamp
-		fix_timestamp(data);
-
-		// ORB_ID::input_rc needs additional timestamp fixup
-		if (static_cast<ORB_ID>(_uorb_meta->o_id) == ORB_ID::input_rc) {
-			memcpy(&data[8], data, sizeof(hrt_abstime));
+		// Manual CDR v1 parsing for vehicle_command (bypasses dds_stream_read alignment issues)
+		if (strcmp(_uorb_meta->o_name, "vehicle_command") == 0 && payload_buf[1] == 0x01 && len >= 56) {
+			struct vehicle_command_s *cmd = (struct vehicle_command_s *)data;
+			memset(cmd, 0, sizeof(*cmd));
+			memcpy(&cmd->timestamp, payload_buf + 4, 8);
+			memcpy(&cmd->param1, payload_buf + 12, 4);
+			memcpy(&cmd->param2, payload_buf + 16, 4);
+			memcpy(&cmd->param3, payload_buf + 20, 4);
+			memcpy(&cmd->param4, payload_buf + 24, 4);
+			memcpy(&cmd->param5, payload_buf + 28, 8);
+			memcpy(&cmd->param6, payload_buf + 36, 8);
+			memcpy(&cmd->param7, payload_buf + 44, 4);
+			memcpy(&cmd->command, payload_buf + 48, 4);
+			cmd->target_system = 0; // broadcast — accepted by any system ID
+			cmd->target_component = 0;
+			cmd->source_system = payload_buf[54];
+			memcpy(&cmd->source_component, payload_buf + 55, 2);
+			cmd->confirmation = (len > 57) ? payload_buf[57] : 0;
+			cmd->from_external = true;
+			fix_timestamp(data);
+		} else {
+			dds_istream_t is = {.m_buffer = (unsigned char *)payload_buf, .m_size = static_cast<int>(len),
+					    .m_index = 4, .m_xcdr_version = DDSI_RTPS_CDR_ENC_VERSION_2
+					   };
+			dds_stream_read(&is, data, &dds_allocator, _cdr_ops);
+			fix_timestamp(data);
+			if (static_cast<ORB_ID>(_uorb_meta->o_id) == ORB_ID::input_rc) {
+				memcpy(&data[8], data, sizeof(hrt_abstime));
+			}
 		}
 
 		orb_publish(_uorb_meta, _uorb_pub_handle, &data);

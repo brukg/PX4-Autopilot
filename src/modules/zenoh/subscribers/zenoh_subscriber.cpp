@@ -41,17 +41,17 @@
 
 #include "zenoh_subscriber.hpp"
 
-static void data_handler_cb(const z_loaned_sample_t *sample, void *arg)
+static void data_handler_cb(z_loaned_sample_t *sample, void *arg)
 {
 	static_cast<Zenoh_Subscriber *>(arg)->data_handler(sample);
 }
 
-void Zenoh_Subscriber::data_handler(const z_loaned_sample_t *sample)
+void Zenoh_Subscriber::data_handler(z_loaned_sample_t *sample)
 {
 	z_view_string_t keystr;
 	z_keyexpr_as_view_string(z_sample_keyexpr(sample), &keystr);
 	z_owned_slice_t value;
-	z_bytes_deserialize_into_slice(z_sample_payload(sample), &value);
+	ze_deserialize_slice(z_sample_payload(sample), &value);
 	printf(">> [Subscriber] Received ('%s' size '%d')\n", z_string_data(z_loan(keystr)), (int)z_slice_len(z_loan(value)));
 }
 
@@ -68,7 +68,7 @@ Zenoh_Subscriber::~Zenoh_Subscriber()
 
 int Zenoh_Subscriber::undeclare_subscriber()
 {
-	z_undeclare_subscriber(z_subscriber_move(&_sub));
+	z_undeclare_subscriber(z_move(_sub));
 	return 0;
 }
 
@@ -82,12 +82,12 @@ int Zenoh_Subscriber::declare_subscriber(z_owned_session_t s, const char *keyexp
 	z_view_keyexpr_t ke;
 	z_view_keyexpr_from_str(&ke, this->_topic);
 
-	if (z_declare_subscriber(&_sub, z_loan(s), z_loan(ke), z_closure_sample_move(&callback), NULL) < 0) {
+	if (z_declare_subscriber(z_loan(s), &_sub, z_loan(ke), z_closure_sample_move(&callback), NULL) < 0) {
 		printf("Unable to declare subscriber.\n");
 		exit(-1);
 	}
 
-	if (!z_subscriber_check(&_sub)) {
+	if (!z_internal_subscriber_check(&_sub)) {
 		printf("Unable to declare subscriber for key expression!\n %s\n", keyexpr);
 		return -1;
 	}
