@@ -71,30 +71,42 @@ public:
 		z_bytes_reader_t reader = z_bytes_get_reader(payload);
 		z_bytes_reader_read(&reader, payload_buf, len);
 
-		// CDR v1 (header 0x00 0x01) pads the first uint64 field to 8-byte alignment,
-		// adding 4 bytes after the 4-byte header. XCDR2 has no such padding.
-		// All PX4 messages start with uint64 timestamp, so CDR v1 always has this
-		// extra padding. Skip 8 bytes for CDR v1, 4 for XCDR2.
-		// After timestamp, remaining fields (float32, bool, uint8) have <=4-byte
-		// alignment which is identical in CDR v1 and XCDR2.
-		uint32_t hdr_size = (payload_buf[1] == 0x01) ? 8 : 4;
+		// PX4's CDR ops read in struct field order (param5,param6 before param1-4)
+		// but rmw_zenoh_cpp sends in .msg field order (param1-4 before param5,param6).
+		// For vehicle_command (has reordered struct), parse manually from .msg order.
+		// Other subscription messages have identical struct and msg field order.
+		if (strcmp(_uorb_meta->o_name, "vehicle_command") == 0 && len >= 56) {
+			// CDR LE .msg order: hdr(4) ts(4-11) p1(12-15) p2(16-19) p3(20-23) p4(24-27)
+			// p5(28-35) p6(36-43) p7(44-47) cmd(48-51) tgt_sys(52) tgt_comp(53)
+			// src_sys(54) src_comp(55-56) confirm(57) from_ext(58)
+			struct vehicle_command_s *cmd = (struct vehicle_command_s *)data;
+			memset(cmd, 0, sizeof(*cmd));
+			memcpy(&cmd->param1, payload_buf + 12, 4);
+			memcpy(&cmd->param2, payload_buf + 16, 4);
+			memcpy(&cmd->param3, payload_buf + 20, 4);
+			memcpy(&cmd->param4, payload_buf + 24, 4);
+			memcpy(&cmd->param5, payload_buf + 28, 8);
+			memcpy(&cmd->param6, payload_buf + 36, 8);
+			memcpy(&cmd->param7, payload_buf + 44, 4);
+			memcpy(&cmd->command, payload_buf + 48, 4);
+			cmd->target_system = 0;  // broadcast
+			cmd->target_component = 0;
+			cmd->source_system = payload_buf[54];
+			memcpy(&cmd->source_component, payload_buf + 55, 2);
+			cmd->confirmation = (len > 57) ? payload_buf[57] : 0;
+			cmd->from_external = true;
+		} else {
+			dds_istream_t is = {.m_buffer = (unsigned char *)payload_buf, .m_size = static_cast<int>(len),
+					    .m_index = 4, .m_xcdr_version = DDSI_RTPS_CDR_ENC_VERSION_2
+					   };
+			dds_stream_read(&is, data, &dds_allocator, _cdr_ops);
 
-		dds_istream_t is = {.m_buffer = (unsigned char *)payload_buf, .m_size = static_cast<int>(len),
-				    .m_index = hdr_size, .m_xcdr_version = DDSI_RTPS_CDR_ENC_VERSION_2
-				   };
-		dds_stream_read(&is, data, &dds_allocator, _cdr_ops);
+			if (static_cast<ORB_ID>(_uorb_meta->o_id) == ORB_ID::input_rc) {
+				memcpy(&data[8], data, sizeof(hrt_abstime));
+			}
+		}
 
 		fix_timestamp(data);
-
-		if (static_cast<ORB_ID>(_uorb_meta->o_id) == ORB_ID::input_rc) {
-			memcpy(&data[8], data, sizeof(hrt_abstime));
-		}
-
-		// Commands received via Zenoh are external
-		if (strcmp(_uorb_meta->o_name, "vehicle_command") == 0) {
-			struct vehicle_command_s *cmd = (struct vehicle_command_s *)data;
-			cmd->from_external = true;
-		}
 
 		orb_publish(_uorb_meta, _uorb_pub_handle, &data);
 	};
